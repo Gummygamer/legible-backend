@@ -1,0 +1,66 @@
+-- hello.lbl — Minimal Legible Backend hello world server
+--
+-- Run with: legible run examples/hello.lbl
+-- Test with: curl http://localhost:8080/
+
+record Response
+  status: integer
+  body: text
+  headers: a mapping from text to text
+end
+
+function handle_request(method: text, path: text, body: text, query: text, headers: a mapping from text to text): Response
+  intent: route requests and return appropriate responses
+  if path == "/" then
+    Response {
+      status: 200,
+      body: "Hello from Legible Backend!",
+      headers: {"content-type": "text/plain; charset=utf-8"}
+    }
+  else if path == "/health" then
+    Response {
+      status: 200,
+      body: json_encode({"status": "ok"}),
+      headers: {"content-type": "application/json"}
+    }
+  else
+    Response {
+      status: 404,
+      body: "Not Found: " ++ path,
+      headers: {"content-type": "text/plain; charset=utf-8"}
+    }
+  end
+end
+
+function send_response(resp: Response): nothing
+  intent: send a response to the current HTTP request
+  http_respond_with_headers(resp.status, resp.headers, resp.body)
+end
+
+function main(): nothing
+  intent: start the hello world HTTP server on port 8080
+  http_start(8080)
+  log("info", "Hello server started on http://localhost:8080")
+  while true do
+    let request: Request = http_next_request()
+    let start_time: integer = current_time_ms()
+    let resp: Response = handle_request(
+      request.method,
+      request.path,
+      request.body,
+      request.query,
+      request.headers
+    )
+    let elapsed: integer = current_time_ms() - start_time
+    log("info", request.method ++ " " ++ request.path ++ " -> " ++ to_text(resp.status) ++ " (" ++ to_text(elapsed) ++ "ms)")
+    send_response(resp)
+  end
+end
+
+record Request
+  method: text
+  path: text
+  body: text
+  query: text
+  headers: a mapping from text to text
+end

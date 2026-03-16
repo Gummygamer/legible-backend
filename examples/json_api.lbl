@@ -1,0 +1,139 @@
+-- json_api.lbl — JSON REST API example for Legible Backend
+--
+-- Run with: legible run examples/json_api.lbl
+-- Test with:
+--   curl http://localhost:8080/users
+--   curl -X POST http://localhost:8080/users -d '{"name":"Alice","email":"alice@example.com"}'
+--   curl http://localhost:8080/users/0
+
+record Response
+  status: integer
+  body: text
+  headers: a mapping from text to text
+end
+
+record Request
+  method: text
+  path: text
+  body: text
+  query: text
+  headers: a mapping from text to text
+end
+
+function json_ok(data: text): Response
+  intent: create a 200 JSON response
+  Response { status: 200, body: data, headers: {"content-type": "application/json"} }
+end
+
+function json_created(data: text): Response
+  intent: create a 201 Created JSON response
+  Response { status: 201, body: data, headers: {"content-type": "application/json"} }
+end
+
+function json_error(status: integer, message: text): Response
+  intent: create a JSON error response with the given status and message
+  let body: text = json_encode({"error": message})
+  Response { status: status, body: body, headers: {"content-type": "application/json"} }
+end
+
+function make_user(name: text, email: text): a mapping from text to text
+  intent: create a user data mapping
+  {"name": name, "email": email}
+end
+
+function handle_request(method: text, path: text, body: text, query: text, headers: a mapping from text to text): Response
+  intent: route API requests to the appropriate handler
+  if method == "GET" and path == "/users" then
+    handle_list_users()
+  else if method == "GET" and starts_with(path, "/users/") then
+    let id_text: text = replace(path, "/users/", "")
+    let id: an optional integer = to_integer(id_text)
+    if is_some(id) then
+      handle_get_user(unwrap(id))
+    else
+      json_error(400, "Invalid user ID")
+    end
+  else if method == "POST" and path == "/users" then
+    handle_create_user(body)
+  else if path == "/health" then
+    json_ok(json_encode({"status": "ok"}))
+  else
+    json_error(404, "Not found: " ++ path)
+  end
+end
+
+function handle_list_users(): Response
+  intent: return a JSON list of all users
+  let users: a list of a mapping from text to text = [
+    make_user("Alice", "alice@example.com"),
+    make_user("Bob", "bob@example.com"),
+    make_user("Carol", "carol@example.com")
+  ]
+  json_ok(json_encode(users))
+end
+
+function handle_get_user(id: integer): Response
+  intent: return a single user by ID or 404 if not found
+  let users: a list of a mapping from text to text = [
+    make_user("Alice", "alice@example.com"),
+    make_user("Bob", "bob@example.com"),
+    make_user("Carol", "carol@example.com")
+  ]
+  if id >= 0 and id < length(users) then
+    -- Get the user at the given index by dropping preceding elements and taking one
+    let user_list: a list of a mapping from text to text = users |> drop(id) |> take(1)
+    if length(user_list) > 0 then
+      let user: a mapping from text to text = reduce(
+        user_list,
+        {},
+        fn(acc: a mapping from text to text, u: a mapping from text to text): a mapping from text to text => u
+      )
+      json_ok(json_encode(user))
+    else
+      json_error(404, "User not found")
+    end
+  else
+    json_error(404, "User not found")
+  end
+end
+
+function handle_create_user(body: text): Response
+  intent: parse a JSON body and return a created user response
+  if text_length(body) == 0 then
+    return json_error(400, "Request body is required")
+  end
+  let data: a mapping from text to text = json_parse(body)
+  let name: an optional text = get(data, "name")
+  let email: an optional text = get(data, "email")
+  if is_none(name) or is_none(email) then
+    return json_error(400, "Both 'name' and 'email' are required")
+  end
+  let user: a mapping from text to text = make_user(unwrap(name), unwrap(email))
+  json_created(json_encode(user))
+end
+
+function send_response(resp: Response): nothing
+  intent: send a response to the current HTTP request
+  http_respond_with_headers(resp.status, resp.headers, resp.body)
+end
+
+function main(): nothing
+  intent: start the JSON API server on port 8080
+  http_start(8080)
+  log("info", "JSON API server started on http://localhost:8080")
+  log("info", "Endpoints: GET /users, GET /users/:id, POST /users, GET /health")
+  while true do
+    let request: Request = http_next_request()
+    let start_time: integer = current_time_ms()
+    let resp: Response = handle_request(
+      request.method,
+      request.path,
+      request.body,
+      request.query,
+      request.headers
+    )
+    let elapsed: integer = current_time_ms() - start_time
+    log("info", request.method ++ " " ++ request.path ++ " -> " ++ to_text(resp.status) ++ " (" ++ to_text(elapsed) ++ "ms)")
+    send_response(resp)
+  end
+end

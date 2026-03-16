@@ -1,0 +1,127 @@
+-- todo_api.lbl — CRUD Todo API demonstrating mutable state in Legible Backend
+--
+-- Run with: legible run examples/todo_api.lbl
+-- Test with:
+--   curl http://localhost:8080/todos
+--   curl -X POST http://localhost:8080/todos -d '{"title":"Buy groceries"}'
+--   curl -X POST http://localhost:8080/todos -d '{"title":"Write code"}'
+--   curl http://localhost:8080/todos
+--   curl -X DELETE http://localhost:8080/todos/0
+
+record Response
+  status: integer
+  body: text
+  headers: a mapping from text to text
+end
+
+record Request
+  method: text
+  path: text
+  body: text
+  query: text
+  headers: a mapping from text to text
+end
+
+function json_response(status: integer, data: text): Response
+  intent: create a JSON response with the given status
+  Response { status: status, body: data, headers: {"content-type": "application/json"} }
+end
+
+function json_error_response(status: integer, message: text): Response
+  intent: create a JSON error response
+  json_response(status, json_encode({"error": message}))
+end
+
+function make_todo(id: integer, title: text, done: boolean): a mapping from text to text
+  intent: create a todo item mapping with id title and done status
+  {"id": to_text(id), "title": title, "done": to_text(done)}
+end
+
+function handle_request(method: text, path: text, body: text, todos: a list of a mapping from text to text): a list of a mapping from text to text
+  intent: route requests and return updated todo list after handling
+  if method == "GET" and path == "/todos" then
+    let resp: Response = json_response(200, json_encode(todos))
+    send_response(resp)
+    todos
+  else if method == "POST" and path == "/todos" then
+    handle_create_todo(body, todos)
+  else if method == "DELETE" and starts_with(path, "/todos/") then
+    handle_delete_todo(path, todos)
+  else if path == "/health" then
+    let resp: Response = json_response(200, json_encode({"status": "ok"}))
+    send_response(resp)
+    todos
+  else
+    let resp: Response = json_error_response(404, "Not found: " ++ path)
+    send_response(resp)
+    todos
+  end
+end
+
+function handle_create_todo(body: text, todos: a list of a mapping from text to text): a list of a mapping from text to text
+  intent: parse body and add a new todo to the list
+  if text_length(body) == 0 then
+    let resp: Response = json_error_response(400, "Request body required")
+    send_response(resp)
+    return todos
+  end
+  let data: a mapping from text to text = json_parse(body)
+  let title: an optional text = get(data, "title")
+  if is_none(title) then
+    let resp: Response = json_error_response(400, "Field 'title' is required")
+    send_response(resp)
+    return todos
+  end
+  let new_id: integer = length(todos)
+  let todo: a mapping from text to text = make_todo(new_id, unwrap(title), false)
+  let new_todos: a list of a mapping from text to text = append(todos, todo)
+  let resp: Response = json_response(201, json_encode(todo))
+  send_response(resp)
+  new_todos
+end
+
+function handle_delete_todo(path: text, todos: a list of a mapping from text to text): a list of a mapping from text to text
+  intent: delete a todo by ID from the path
+  let id_text: text = replace(path, "/todos/", "")
+  let id_opt: an optional integer = to_integer(id_text)
+  if is_none(id_opt) then
+    let resp: Response = json_error_response(400, "Invalid todo ID")
+    send_response(resp)
+    return todos
+  end
+  let id: integer = unwrap(id_opt)
+  let id_str: text = to_text(id)
+  let new_todos: a list of a mapping from text to text = filter(
+    todos,
+    fn(t: a mapping from text to text): boolean => unwrap_or(get(t, "id"), "") != id_str
+  )
+  if length(new_todos) == length(todos) then
+    let resp: Response = json_error_response(404, "Todo not found")
+    send_response(resp)
+    todos
+  else
+    let resp: Response = json_response(200, json_encode({"deleted": id_str}))
+    send_response(resp)
+    new_todos
+  end
+end
+
+function send_response(resp: Response): nothing
+  intent: send the HTTP response
+  http_respond_with_headers(resp.status, resp.headers, resp.body)
+end
+
+function main(): nothing
+  intent: start the todo API server with mutable todo list state
+  http_start(8080)
+  log("info", "Todo API started on http://localhost:8080")
+  log("info", "Endpoints: GET /todos, POST /todos, DELETE /todos/:id")
+  mutable todos: a list of a mapping from text to text = []
+  while true do
+    let request: Request = http_next_request()
+    let start_time: integer = current_time_ms()
+    set todos = handle_request(request.method, request.path, request.body, todos)
+    let elapsed: integer = current_time_ms() - start_time
+    log("info", request.method ++ " " ++ request.path ++ " -> (" ++ to_text(elapsed) ++ "ms) [" ++ to_text(length(todos)) ++ " todos]")
+  end
+end

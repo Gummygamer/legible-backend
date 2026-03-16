@@ -1,0 +1,64 @@
+-- router.lbl — URL routing for Legible Backend
+
+record Route
+  method: text
+  pattern: text
+end
+
+public function get(path: text): Route
+  intent: create a GET route for the given path pattern
+  Route { method: "GET", pattern: path }
+end
+
+public function post(path: text): Route
+  intent: create a POST route for the given path pattern
+  Route { method: "POST", pattern: path }
+end
+
+public function put_route(path: text): Route
+  intent: create a PUT route for the given path pattern
+  Route { method: "PUT", pattern: path }
+end
+
+public function delete_route(path: text): Route
+  intent: create a DELETE route for the given path pattern
+  Route { method: "DELETE", pattern: path }
+end
+
+public function matches_route(route: Route, method: text, path: text): boolean
+  intent: check if a request method and path match this route
+  if route.method != method then
+    return false
+  end
+  match_path_pattern(route.pattern, path)
+end
+
+public function match_path_pattern(pattern: text, path: text): boolean
+  intent: check if a path matches a route pattern
+  if pattern == path then
+    return true
+  end
+  if ends_with(pattern, "/*") then
+    let prefix: text = substring(pattern, 0, text_length(pattern) - 2)
+    return starts_with(path, prefix)
+  end
+  false
+end
+
+public function parse_query(query_string: text): a mapping from text to text
+  intent: parse a URL query string into key-value pairs
+  if text_length(query_string) == 0 then
+    return {}
+  end
+  let pairs: a list of text = split(query_string, "&")
+  mutable result: a mapping from text to text = {}
+  for pair in pairs do
+    if contains_text(pair, "=") then
+      let parts: a list of text = split(pair, "=")
+      if length(parts) >= 2 then
+        set result = put(result, unwrap_or(get(parts, 0), ""), unwrap_or(get(parts, 1), ""))
+      end
+    end
+  end
+  result
+end

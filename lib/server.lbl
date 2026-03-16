@@ -1,0 +1,36 @@
+-- server.lbl — Server lifecycle for Legible Backend
+
+use response
+
+public function start(port: integer, handler: fn(text, text, text, text, a mapping from text to text): Response): nothing
+  intent: start the HTTP server and dispatch requests to the handler
+  http_start(port)
+  log("info", "Server started on port " ++ to_text(port))
+  listen_loop(handler)
+end
+
+public function listen_loop(handler: fn(text, text, text, text, a mapping from text to text): Response): nothing
+  intent: continuously accept and handle HTTP requests
+  while true do
+    let request: Request = http_next_request()
+    let start_time: integer = current_time_ms()
+    let resp: Response = handler(
+      request.method,
+      request.path,
+      request.body,
+      request.query,
+      request.headers
+    )
+    let elapsed: integer = current_time_ms() - start_time
+    log("info", request.method ++ " " ++ request.path ++ " -> " ++ to_text(resp.status) ++ " (" ++ to_text(elapsed) ++ "ms)")
+    response.send(resp)
+  end
+end
+
+record Request
+  method: text
+  path: text
+  body: text
+  query: text
+  headers: a mapping from text to text
+end

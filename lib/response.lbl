@@ -1,0 +1,58 @@
+-- response.lbl — Response builder helpers for Legible Backend
+
+record Response
+  status: integer
+  body: text
+  headers: a mapping from text to text
+end
+
+public function ok(body: text): Response
+  intent: create a 200 OK response with the given body
+  Response { status: 200, body: body, headers: {"content-type": "text/plain; charset=utf-8"} }
+end
+
+public function html(body: text): Response
+  intent: create a 200 OK response with HTML content type
+  Response { status: 200, body: body, headers: {"content-type": "text/html; charset=utf-8"} }
+end
+
+public function json_response(status: integer, data: text): Response
+  intent: create a JSON response with the given status and serialized data
+  Response { status: status, body: data, headers: {"content-type": "application/json"} }
+end
+
+public function not_found(body: text): Response
+  intent: create a 404 Not Found response
+  Response { status: 404, body: body, headers: {"content-type": "text/plain; charset=utf-8"} }
+end
+
+public function bad_request(body: text): Response
+  intent: create a 400 Bad Request response
+  Response { status: 400, body: body, headers: {"content-type": "text/plain; charset=utf-8"} }
+end
+
+public function created(body: text): Response
+  intent: create a 201 Created response
+  Response { status: 201, body: body, headers: {"content-type": "application/json"} }
+end
+
+public function no_content(): Response
+  intent: create a 204 No Content response
+  Response { status: 204, body: "", headers: {} }
+end
+
+public function redirect(location: text): Response
+  intent: create a 302 redirect response to the given location
+  Response { status: 302, body: "", headers: {"location": location} }
+end
+
+public function with_header(resp: Response, name: text, value: text): Response
+  intent: add a header to an existing response
+  let new_headers: a mapping from text to text = put(resp.headers, name, value)
+  resp with { headers: new_headers }
+end
+
+public function send(resp: Response): nothing
+  intent: send the response to the current HTTP request
+  http_respond_with_headers(resp.status, resp.headers, resp.body)
+end

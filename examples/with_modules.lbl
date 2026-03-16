@@ -1,0 +1,64 @@
+-- with_modules.lbl — Example using framework modules via `use`
+--
+-- Run from the examples/ directory:
+--   cd examples && legible run with_modules.lbl
+-- Or from the project root:
+--   legible run examples/with_modules.lbl
+-- (module files are found in ../lib/ relative to this file, or in ./lib/)
+
+use response
+use router
+
+function handle_home(method: text, path: text, body: text, query: text, headers: a mapping from text to text): Response
+  intent: return a welcome page for the home route
+  response.ok("Welcome to Legible Backend with modules!")
+end
+
+function handle_about(method: text, path: text, body: text, query: text, headers: a mapping from text to text): Response
+  intent: return information about the server
+  response.json_response(200, json_encode({"name": "Legible Backend", "version": "0.1.0"}))
+end
+
+function handle_not_found(path: text): Response
+  intent: return a 404 response for unknown paths
+  response.not_found("No route matches: " ++ path)
+end
+
+function dispatch(method: text, path: text, body: text, query: text, headers: a mapping from text to text): Response
+  intent: route the request to the correct handler
+  let home_route: Route = router.get("/")
+  let about_route: Route = router.get("/about")
+  if router.matches_route(home_route, method, path) then
+    handle_home(method, path, body, query, headers)
+  else if router.matches_route(about_route, method, path) then
+    handle_about(method, path, body, query, headers)
+  else
+    handle_not_found(path)
+  end
+end
+
+function main(): nothing
+  intent: start the modular server on port 8080
+  http_start(8080)
+  log("info", "Modular server started on http://localhost:8080")
+  while true do
+    let request: Request = http_next_request()
+    let resp: Response = dispatch(
+      request.method,
+      request.path,
+      request.body,
+      request.query,
+      request.headers
+    )
+    log("info", request.method ++ " " ++ request.path ++ " -> " ++ to_text(resp.status))
+    response.send(resp)
+  end
+end
+
+record Request
+  method: text
+  path: text
+  body: text
+  query: text
+  headers: a mapping from text to text
+end
