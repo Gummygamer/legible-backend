@@ -23,8 +23,10 @@ legible-backend/
 │   ├── hello.lbl         # Minimal hello world server
 │   ├── json_api.lbl      # JSON REST API example
 │   └── todo_api.lbl      # CRUD todo API example
-└── tests/
-    └── fixtures/         # Test programs and expected outputs
+├── tests/
+│   ├── db_helpers.lbl / db_helpers.expected
+│   └── response_builder.lbl / response_builder.expected
+└── README.md
 ```
 
 ## Interpreter Dependencies
@@ -91,6 +93,56 @@ JSON ↔ Legible mapping:
 |----------|-----------|-------------|
 | `current_time_ms` | `(): integer` | Current time in milliseconds (epoch) |
 | `log` | `(level: text, message: text): nothing` | Log to stderr |
+
+## Database Module (`db.lbl`)
+
+Wraps the `db_*` interpreter builtins with higher-level helpers. Import with `use db`.
+
+```legible
+use db
+
+-- Open or create a database
+db.open("data/app.db")
+
+-- DDL and DML (no result)
+db.exec("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT)")
+db.exec_params("INSERT INTO users (name) VALUES (?)", ["Alice"])
+
+-- Query all rows
+let rows: a list of a mapping from text to text = db.query("SELECT * FROM users")
+
+-- Parameterised query
+let rows2: a list of a mapping from text to text = db.query_params(
+  "SELECT * FROM users WHERE name = ?", ["Alice"]
+)
+
+-- Single row (returns none if not found)
+let row: an optional a mapping from text to text = db.query_one(
+  "SELECT * FROM users WHERE id = ?", ["1"]
+)
+
+-- ID of the most recently inserted row
+let new_id: text = db.last_insert_id()
+```
+
+### `db.lbl` API Reference
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `open` | `(path: text): nothing` | Open or create a SQLite database at path |
+| `close` | `(): nothing` | Close the current connection |
+| `exec` | `(sql: text): nothing` | Execute SQL with no result rows |
+| `exec_params` | `(sql: text, params: a list of text): nothing` | Execute parameterised SQL |
+| `query` | `(sql: text): a list of a mapping from text to text` | Run query, return all rows |
+| `query_params` | `(sql: text, params: a list of text): a list of a mapping from text to text` | Parameterised query |
+| `query_one` | `(sql: text, params: a list of text): an optional a mapping from text to text` | Return at most one row |
+| `last_insert_id` | `(): text` | Return last inserted rowid as text |
+
+**Notes:**
+- All column values are returned as `text` regardless of SQLite column type
+- WAL journal mode and foreign key enforcement are enabled automatically on `db.open`
+- Use `to_integer()` and `to_decimal()` to convert numeric columns when needed
+- `db.query_one` returns `none` if no rows match; returns the first row if multiple match
 
 ## Framework Design
 
@@ -169,8 +221,26 @@ end
 
 1. Make interpreter changes in `../legible/`
 2. Run `cd ../legible && cargo test` to verify interpreter
-3. Run `cd ../legible && cargo run -- run examples/hello.lbl` to test framework programs
-4. Framework `.lbl` files reference each other via `use` imports (module = filename)
+3. Run framework programs with: `../legible/target/debug/legible run examples/hello.lbl`
+4. Framework `.lbl` files reference each other via `use` imports (module = filename without extension)
+
+## Testing
+
+Framework tests live in `tests/fixtures/`. Each test is a standalone `.lbl` program that does not start an HTTP server, paired with a `.expected` file:
+
+```bash
+# Run a single fixture manually
+../legible/target/debug/legible run tests/fixtures/db_helpers.lbl
+```
+
+**Current fixtures** (in `tests/`, one level above `lib/` so module resolution finds `../lib/`):
+
+| Fixture | What it tests |
+|---------|---------------|
+| `db_helpers` | `db.open`, `db.exec`, `db.exec_params`, `db.query`, `db.query_one`, `db.last_insert_id` |
+| `response_builder` | `response.ok`, `response.html`, `response.redirect`, `response.not_found`, `response.with_header` |
+
+HTTP server tests are not automated (they require a live server). Test manually with the examples.
 
 ## Conventions
 
@@ -181,3 +251,4 @@ end
 - Prefer `a mapping from text to text` for HTTP headers/params
 - Handler functions: `(request: Request): Response` signature
 - Framework modules use `public` on exported functions
+- All SQL parameters must be passed via `db.exec_params` / `db.query_params` — never string-interpolate values into SQL

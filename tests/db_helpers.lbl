@@ -1,0 +1,33 @@
+-- Test db.lbl helpers using an in-memory SQLite database
+use db
+
+function main(): nothing
+  intent: verify db open, exec, insert, query, and last_insert_id helpers
+  db.open(":memory:")
+  db.exec("CREATE TABLE items (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)")
+
+  db.exec_params("INSERT INTO items (name) VALUES (?)", ["apple"])
+  let apple_id: text = db.last_insert_id()
+  print(apple_id)
+
+  db.exec_params("INSERT INTO items (name) VALUES (?)", ["banana"])
+  db.exec_params("INSERT INTO items (name) VALUES (?)", ["cherry"])
+
+  let all_rows: a list of a mapping from text to text = db.query("SELECT name FROM items ORDER BY id")
+  for row in all_rows do
+    print(unwrap_or(get(row, "name"), ""))
+  end
+
+  let found: an optional a mapping from text to text = db.query_one(
+    "SELECT name FROM items WHERE id = ?", [apple_id]
+  )
+  print(to_text(is_some(found)))
+  print(unwrap_or(get(unwrap_or(found, {}), "name"), ""))
+
+  let missing: an optional a mapping from text to text = db.query_one(
+    "SELECT name FROM items WHERE id = ?", ["999"]
+  )
+  print(to_text(is_none(missing)))
+
+  db.close()
+end

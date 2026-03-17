@@ -1,0 +1,23 @@
+-- Test response builder helpers without starting an HTTP server
+use response
+
+function main(): nothing
+  intent: verify that response builder functions produce the correct status codes and content types
+  let ok_resp: Response = response.ok("Hello!")
+  print(to_text(ok_resp.status))
+  print(unwrap_or(get(ok_resp.headers, "content-type"), "missing"))
+
+  let html_resp: Response = response.html("<h1>Hi</h1>")
+  print(to_text(html_resp.status))
+  print(unwrap_or(get(html_resp.headers, "content-type"), "missing"))
+
+  let redir: Response = response.redirect("/login")
+  print(to_text(redir.status))
+  print(unwrap_or(get(redir.headers, "location"), "missing"))
+
+  let nf: Response = response.not_found("Not found")
+  print(to_text(nf.status))
+
+  let with_h: Response = response.with_header(ok_resp, "x-custom", "value")
+  print(unwrap_or(get(with_h.headers, "x-custom"), "missing"))
+end
