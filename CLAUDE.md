@@ -17,7 +17,8 @@ legible-backend/
 │   ├── request.lbl       # Request parsing helpers
 │   ├── response.lbl      # Response builder helpers
 │   ├── middleware.lbl     # Middleware chain system
-│   └── json.lbl          # JSON convenience wrappers
+│   ├── json.lbl          # JSON convenience wrappers
+│   └── db.lbl            # SQLite database helpers
 ├── examples/
 │   ├── hello.lbl         # Minimal hello world server
 │   ├── json_api.lbl      # JSON REST API example

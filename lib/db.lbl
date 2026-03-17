@@ -1,0 +1,56 @@
+-- db.lbl — SQLite database helpers for Legible Backend
+--
+-- Wraps the db_* interpreter builtins with convenient higher-level helpers.
+--
+-- Usage:
+--   use db
+--   db.open("data/app.db")
+--   db.exec("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT)")
+--   db.exec_params("INSERT INTO users (name) VALUES (?)", ["Alice"])
+--   let rows: a list of a mapping from text to text = db.query("SELECT * FROM users")
+
+public function open(path: text): nothing
+  intent: open or create a SQLite database file at the given path
+  db_open(path)
+end
+
+public function close(): nothing
+  intent: close the current database connection
+  db_close()
+end
+
+public function exec(sql: text): nothing
+  intent: execute a SQL statement with no result rows
+  db_exec(sql)
+end
+
+public function exec_params(sql: text, params: a list of text): nothing
+  intent: execute a parameterised SQL statement with the given bound values
+  db_exec_params(sql, params)
+end
+
+public function query(sql: text): a list of a mapping from text to text
+  intent: run a SQL query and return all result rows as a list of mappings
+  db_query(sql)
+end
+
+public function query_params(sql: text, params: a list of text): a list of a mapping from text to text
+  intent: run a parameterised SQL query and return all result rows
+  db_query_params(sql, params)
+end
+
+public function query_one(sql: text, params: a list of text): an optional a mapping from text to text
+  intent: run a query expected to return at most one row
+  let rows: a list of a mapping from text to text = db_query_params(sql, params)
+  if length(rows) == 0 then
+    none
+  else
+    unwrap_or(get(rows, 0), {})
+  end
+end
+
+public function last_insert_id(): text
+  intent: return the rowid of the most recently inserted row as text
+  let rows: a list of a mapping from text to text = db_query("SELECT last_insert_rowid() AS id")
+  unwrap_or(get(unwrap_or(get(rows, 0), {}), "id"), "0")
+end
