@@ -56,7 +56,8 @@ public function parse_query(query_string: text): a mapping from text to text
     if contains_text(pair, "=") then
       let parts: a list of text = split(pair, "=")
       if length(parts) >= 2 then
-        set result = put(result, unwrap_or(get(parts, 0), ""), unwrap_or(get(parts, 1), ""))
+        -- This module exports its own get(path), so the builtin get() is shadowed here; take/drop/join read the parts instead.
+        set result = put(result, join(take(parts, 1), ""), join(take(drop(parts, 1), 1), ""))
       end
     end
   end
